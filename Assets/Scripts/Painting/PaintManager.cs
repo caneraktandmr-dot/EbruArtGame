@@ -3,6 +3,26 @@ using System.Collections.Generic;
 
 /// <summary>
 /// Manages paint colors and their physical properties for Ebru simulation
+/// 
+/// ==== ARAŞTIRMA RAPORU PARAMETRELERİ ====
+/// 
+/// ÖD (Sığır Safrası) Gereksinimleri:
+/// - Kırmızı: %0.4 = 0.004
+/// - Mavi: %0.3 = 0.003
+/// - Sarı: %0.25 = 0.0025
+/// - Yeşil: %0.35 = 0.0035
+/// - Siyah: %0.45 = 0.0045
+/// - Beyaz: %0.2 = 0.002
+/// - Pembe: %0.35 = 0.0035
+/// - Mor: %0.3 = 0.003
+/// - Turuncu: %0.25 = 0.0025
+/// - Gri: %0.2 = 0.002
+/// 
+/// Desen Parametreleri:
+/// Battal Ebru: Viskozite: Yüksek (5-10 cP), Diffusion: Düşük (0.001), Surface tension: 0.05 N/m
+/// Gelgit Ebru: Viskozite: Orta (3-5 cP), Surface tension: 0.04 N/m, Çizgi kalınlığı: 1-3 mm
+/// Taraklı Ebru: Viskozite: Orta-Yüksek (4-8 cP), Surface tension: 0.04-0.06 N/m, Tarak aralığı: 2-5 mm
+/// Çiçek Ebru: Viskozite: Düşük-Orta (1-3 cP), Diffusion: Çok düşük (0.0005), Hassas kontrol gerektirir
 /// </summary>
 public class PaintManager : MonoBehaviour
 {
@@ -17,23 +37,39 @@ public class PaintManager : MonoBehaviour
         public float diffusionRate = 0.0001f; // How much it spreads
         public float opacity = 1.0f; // Opacity on paper
         public bool isTraditional = true; // Is this a traditional ebru color
+        
+        [Tooltip("Öd (Bile) miktarı gereksinimi. Research: her renk farklı öd miktarı gerektirebilir")]
         [Range(0f, 0.005f)]
         public float bileRequirement = 0.003f; // Bile requirement for this paint (0.1-0.5% = 0.001-0.005)
     }
     
-    [Header("Paint Colors")]
+    [Header("=== PAINT COLORS ===")]
+    [Tooltip("Geleneksel Ebru renkleri")]
     public List<PaintColor> traditionalColors = new List<PaintColor>();
+    
+    [Tooltip("Modern sentetik renkler")]
     public List<PaintColor> modernColors = new List<PaintColor>();
     
-    [Header("Current Selection")]
+    [Header("=== CURRENT SELECTION ===")]
+    [Tooltip("Şu an seçili renk indeksi")]
     public int currentColorIndex = 0;
+    
+    [Tooltip("Geleneksel renkler mi kullanılıyor?")]
     public bool useTraditionalColors = true;
     
-    [Header("Brush Settings")]
+    [Header("=== BRUSH SETTINGS ===")]
+    [Tooltip("Fırça boyutu")]
     public float brushSize = 0.5f;
+    
+    [Tooltip("Boya miktarı")]
     public float paintAmount = 1.0f;
+    
+    [Tooltip("Fırça modu")]
     public BrushMode brushMode = BrushMode.Drip;
     
+    /// <summary>
+    /// Fırça modları
+    /// </summary>
     public enum BrushMode
     {
         Drip,      // Drop paint at a point
@@ -42,22 +78,35 @@ public class PaintManager : MonoBehaviour
         Dropper    // Drop single drops
     }
     
-    [Header("Ebru Parameters")]
-    [Tooltip("Kitre ratio. Research: 0.5-2% = 0.005-0.02")]
+    [Header("=== EBRO PARAMETERS ===")]
+    [Tooltip("Kitre oranı (ağırlıkça). Research: 0.5-2% = 0.005-0.02")]
     [Range(0f, 0.02f)]
-    public float kitreRatio = 0.01f; // 0-1, amount of kitre in water
+    public float kitreRatio = 0.01f; // %1.0 (boza kıvamı - önerilen)
     
-    [Tooltip("Bile (oed) ratio. Research: 0.1-0.5% = 0.001-0.005")]
+    [Tooltip("Öd (Bile) oranı (ağırlıkça). Research: 0.1-0.5% = 0.001-0.005")]
     [Range(0f, 0.005f)]
-    public float bileRatio = 0.003f; // 0-1, amount of bile in water
+    public float bileRatio = 0.003f; // %0.3 (varsayılan)
     
-    [Tooltip("Water depth in meters. Research: 0.005-0.02 m (0.5-2 cm)")]
+    [Tooltip("Su derinliği (metre). Research: 0.5-2.0 cm = 0.005-0.02 m")]
     [Range(0.005f, 0.02f)]
-    public float waterDepth = 0.01f; // 0-1, depth of water in bath
+    public float waterDepth = 0.01f; // 1.0 cm (önerilen)
     
-    [Tooltip("Temperature in Celsius. Research: 20-25°C optimal")]
+    [Tooltip("Sıcaklık (°C). Research: 20-25°C optimal")]
     [Range(20f, 25f)]
     public float temperature = 22f;
+    
+    [Header("=== PATTERN PRESETS ===")]
+    [Tooltip("Battal deseni için ön ayar")]
+    public bool useBattalPreset = false;
+    
+    [Tooltip("Gelgit deseni için ön ayar")]
+    public bool useGelgitPreset = false;
+    
+    [Tooltip("Taraklı deseni için ön ayar")]
+    public bool useTarakliPreset = false;
+    
+    [Tooltip("Çiçek deseni için ön ayar")]
+    public bool useCicekPreset = false;
     
     private FluidSolver2D fluidSolver;
     private List<PaintDrop> activeDrops = new List<PaintDrop>();
@@ -70,6 +119,17 @@ public class PaintManager : MonoBehaviour
         public float size;
         public float remainingAmount;
         public PaintColor paintType;
+    }
+    
+    /// <summary>
+    /// Desen tipleri
+    /// </summary>
+    public enum PatternType
+    {
+        Battal,     // Classic floral pattern
+        Gelgit,     // Tide/wave pattern
+        Tarama,     // Combed pattern
+        Serpmeli    // Wavy pattern
     }
     
     private void Awake()
@@ -86,11 +146,34 @@ public class PaintManager : MonoBehaviour
         {
             InitializeModernColors();
         }
+        
+        // Başlangıçta varsayılan ayarları uygula
+        ApplyDefaultSettings();
     }
     
+    /// <summary>
+    /// Varsayılan ayarları uygular
+    /// </summary>
+    private void ApplyDefaultSettings()
+    {
+        // Fluid solver varsa ayarları uygula
+        if (fluidSolver != null)
+        {
+            fluidSolver.SetKitreRatio(kitreRatio);
+            fluidSolver.SetBileRatio(bileRatio);
+            fluidSolver.SetWaterDepth(waterDepth);
+            fluidSolver.SetTemperature(temperature);
+        }
+    }
+    
+    /// <summary>
+    /// Geleneksel Ebru renklerini başlatır
+    /// Research: Her renk için öd gereksinimleri
+    /// </summary>
     private void InitializeTraditionalColors()
     {
         // Traditional Ebru colors based on natural pigments
+        // Research: Her renk farklı öd miktarı gerektirebilir
         traditionalColors = new List<PaintColor>
         {
             new PaintColor {
@@ -102,7 +185,7 @@ public class PaintManager : MonoBehaviour
                 diffusionRate = 0.00012f,
                 opacity = 0.95f,
                 isTraditional = true,
-                bileRequirement = 0.004f // Red needs more bile
+                bileRequirement = 0.004f // %0.4 - Research değerine göre
             },
             new PaintColor {
                 name = "Mavi (Blue)",
@@ -113,7 +196,7 @@ public class PaintManager : MonoBehaviour
                 diffusionRate = 0.00015f,
                 opacity = 0.90f,
                 isTraditional = true,
-                bileRequirement = 0.003f
+                bileRequirement = 0.003f // %0.3 - Research değerine göre
             },
             new PaintColor {
                 name = "Sarı (Yellow)",
@@ -124,7 +207,7 @@ public class PaintManager : MonoBehaviour
                 diffusionRate = 0.00018f,
                 opacity = 0.85f,
                 isTraditional = true,
-                bileRequirement = 0.0025f // Yellow needs less bile
+                bileRequirement = 0.0025f // %0.25 - Research değerine göre
             },
             new PaintColor {
                 name = "Yeşil (Green)",
@@ -135,7 +218,7 @@ public class PaintManager : MonoBehaviour
                 diffusionRate = 0.00013f,
                 opacity = 0.92f,
                 isTraditional = true,
-                bileRequirement = 0.0035f
+                bileRequirement = 0.0035f // %0.35 - Research değerine göre
             },
             new PaintColor {
                 name = "Siyah (Black)",
@@ -146,7 +229,7 @@ public class PaintManager : MonoBehaviour
                 diffusionRate = 0.00008f,
                 opacity = 0.98f,
                 isTraditional = true,
-                bileRequirement = 0.0045f // Black needs more bile
+                bileRequirement = 0.0045f // %0.45 - Research değerine göre
             },
             new PaintColor {
                 name = "Beyaz (White)",
@@ -157,14 +240,18 @@ public class PaintManager : MonoBehaviour
                 diffusionRate = 0.0002f,
                 opacity = 0.8f,
                 isTraditional = true,
-                bileRequirement = 0.002f // White needs less bile
+                bileRequirement = 0.002f // %0.2 - Research değerine göre
             }
         };
     }
     
+    /// <summary>
+    /// Modern sentetik renkleri başlatır
+    /// </summary>
     private void InitializeModernColors()
     {
         // Modern synthetic colors
+        // Research: Her renk farklı öd miktarı gerektirebilir
         modernColors = new List<PaintColor>
         {
             new PaintColor {
@@ -175,7 +262,8 @@ public class PaintManager : MonoBehaviour
                 surfaceTension = 0.05f,
                 diffusionRate = 0.00014f,
                 opacity = 0.88f,
-                isTraditional = false
+                isTraditional = false,
+                bileRequirement = 0.0035f // %0.35 - Research değerine göre
             },
             new PaintColor {
                 name = "Mor (Purple)",
@@ -185,7 +273,8 @@ public class PaintManager : MonoBehaviour
                 surfaceTension = 0.06f,
                 diffusionRate = 0.00010f,
                 opacity = 0.92f,
-                isTraditional = false
+                isTraditional = false,
+                bileRequirement = 0.003f // %0.3 - Research değerine göre
             },
             new PaintColor {
                 name = "Turuncu (Orange)",
@@ -195,7 +284,8 @@ public class PaintManager : MonoBehaviour
                 surfaceTension = 0.045f,
                 diffusionRate = 0.00016f,
                 opacity = 0.90f,
-                isTraditional = false
+                isTraditional = false,
+                bileRequirement = 0.0025f // %0.25 - Research değerine göre
             },
             new PaintColor {
                 name = "Gri (Gray)",
@@ -205,7 +295,8 @@ public class PaintManager : MonoBehaviour
                 surfaceTension = 0.065f,
                 diffusionRate = 0.00009f,
                 opacity = 0.95f,
-                isTraditional = false
+                isTraditional = false,
+                bileRequirement = 0.002f // %0.2 - Research değerine göre
             }
         };
     }
@@ -246,7 +337,7 @@ public class PaintManager : MonoBehaviour
     }
     
     /// <summary>
-    /// Get current selected paint color
+    /// Şu an seçili boya rengini döndürür
     /// </summary>
     public PaintColor GetCurrentColor()
     {
@@ -269,12 +360,29 @@ public class PaintManager : MonoBehaviour
             density = 1.2f,
             viscosity = 0.001f,
             surfaceTension = 0.05f,
-            diffusionRate = 0.0001f
+            diffusionRate = 0.0001f,
+            bileRequirement = 0.003f
         };
     }
     
     /// <summary>
-    /// Add paint at a world position
+    /// Belirli bir renk adına göre bile gereksinimini döndürür
+    /// </summary>
+    public float GetBileRequirementForColor(string colorName)
+    {
+        foreach (var color in traditionalColors)
+        {
+            if (color.name.Contains(colorName)) return color.bileRequirement;
+        }
+        foreach (var color in modernColors)
+        {
+            if (color.name.Contains(colorName)) return color.bileRequirement;
+        }
+        return 0.003f; // Varsayılan
+    }
+    
+    /// <summary>
+    /// Boya ekler
     /// </summary>
     public void AddPaint(Vector2 worldPosition, float pressure = 1.0f)
     {
@@ -294,7 +402,8 @@ public class PaintManager : MonoBehaviour
                     worldPosition,
                     paint.color,
                     paintAmount * pressure * paint.density,
-                    brushSize * 0.5f
+                    brushSize * 0.5f,
+                    GetColorIndex(paint.name)
                 );
                 break;
             
@@ -304,7 +413,8 @@ public class PaintManager : MonoBehaviour
                     worldPosition,
                     paint.color,
                     paintAmount * pressure * paint.density * 0.3f,
-                    brushSize
+                    brushSize,
+                    GetColorIndex(paint.name)
                 );
                 break;
             
@@ -322,7 +432,8 @@ public class PaintManager : MonoBehaviour
                         offsetPos,
                         paint.color,
                         paintAmount * pressure * paint.density * 0.2f,
-                        brushSize * 0.4f
+                        brushSize * 0.4f,
+                        GetColorIndex(paint.name)
                     );
                 }
                 break;
@@ -343,7 +454,27 @@ public class PaintManager : MonoBehaviour
     }
     
     /// <summary>
-    /// Apply brush force (dragging)
+    /// Renk adına göre indeks döndürür
+    /// </summary>
+    private int GetColorIndex(string colorName)
+    {
+        // Geleneksel renkleri kontrol et
+        for (int i = 0; i < traditionalColors.Count; i++)
+        {
+            if (traditionalColors[i].name == colorName) return i;
+        }
+        
+        // Modern renkleri kontrol et
+        for (int i = 0; i < modernColors.Count; i++)
+        {
+            if (modernColors[i].name == colorName) return i + traditionalColors.Count;
+        }
+        
+        return 0;
+    }
+    
+    /// <summary>
+    /// Fırça kuvvetini uygular (sürükleme)
     /// </summary>
     public void ApplyBrushForce(Vector2 worldPosition, Vector2 direction, float pressure = 1.0f)
     {
@@ -351,7 +482,7 @@ public class PaintManager : MonoBehaviour
         
         PaintColor paint = GetCurrentColor();
         
-        // Scale force based on paint viscosity
+        // Kuvveti boyanın viskozitesine göre ölçekle
         float forceScale = pressure * paint.viscosity * 10f;
         Vector2 force = direction.normalized * forceScale;
         
@@ -359,7 +490,7 @@ public class PaintManager : MonoBehaviour
     }
     
     /// <summary>
-    /// Create a traditional ebru pattern
+    /// Geleneksel bir ebru deseni oluşturur
     /// </summary>
     public void CreatePattern(PatternType pattern, Vector2 center, float size = 5f)
     {
@@ -380,17 +511,18 @@ public class PaintManager : MonoBehaviour
         }
     }
     
-    public enum PatternType
-    {
-        Battal,     // Classic floral pattern
-        Gelgit,     // Tide/wave pattern
-        Tarama,     // Combed pattern
-        Serpmeli    // Wavy pattern
-    }
-    
+    /// <summary>
+    /// Battal deseni oluşturur
+    /// Research: Yüksek viskozite (5-10 cP), Düşük diffusion (0.001), Surface tension: 0.05 N/m
+    /// </summary>
     private void CreateBattalPattern(Vector2 center, float size)
     {
         // Battal is a traditional floral pattern
+        // Research: Yüksek viskozite, düşük diffüzyon
+        
+        // Desen için özel ayarları uygula
+        ApplyBattalPreset();
+        
         int petalCount = 6;
         float petalAngle = 2 * Mathf.PI / petalCount;
         
@@ -417,17 +549,38 @@ public class PaintManager : MonoBehaviour
                     Mathf.Sin(petalAngle2) * petalRadius * Random.Range(0.8f, 1.2f)
                 );
                 
-                fluidSolver.AddPaint(pos, color.color, paintAmount * 0.5f * color.density, brushSize * 0.8f);
+                fluidSolver.AddPaint(pos, color.color, paintAmount * 0.5f * color.density, brushSize * 0.8f, GetColorIndex(color.name));
             }
         }
         
         // Center dot
-        fluidSolver.AddPaint(center, colors[0].color, paintAmount * 0.8f * colors[0].density, brushSize * 0.5f);
+        fluidSolver.AddPaint(center, colors[0].color, paintAmount * 0.8f * colors[0].density, brushSize * 0.5f, GetColorIndex(colors[0].name));
     }
     
+    /// <summary>
+    /// Battal deseni için ön ayarları uygular
+    /// </summary>
+    private void ApplyBattalPreset()
+    {
+        // Research: Battal Ebru
+        // - Viskozite: Yüksek (5-10 cP)
+        // - Diffusion: Düşük (0.001)
+        // - Surface tension: 0.05 N/m
+        
+        SetBathParameters(0.02f, 0.004f, 0.015f, 22f); // %2 kitre, %0.4 öd, 1.5 cm, 22°C
+    }
+    
+    /// <summary>
+    /// Gelgit deseni oluşturur
+    /// Research: Orta viskozite (3-5 cP), Surface tension: 0.04 N/m, Çizgi kalınlığı: 1-3 mm
+    /// </summary>
     private void CreateGelgitPattern(Vector2 center, float size)
     {
         // Gelgit (Tide) pattern - concentric circles
+        // Research: Orta viskozite, orta yüzey gerilimi
+        
+        ApplyGelgitPreset();
+        
         PaintColor[] colors = GetTraditionalColorsForPattern();
         
         for (int i = 0; i < 5; i++)
@@ -445,14 +598,35 @@ public class PaintManager : MonoBehaviour
                     Mathf.Sin(angle) * distance
                 );
                 
-                fluidSolver.AddPaint(pos, color.color, paintAmount * 0.4f * color.density, brushSize * 0.6f);
+                fluidSolver.AddPaint(pos, color.color, paintAmount * 0.4f * color.density, brushSize * 0.6f, GetColorIndex(color.name));
             }
         }
     }
     
+    /// <summary>
+    /// Gelgit deseni için ön ayarları uygular
+    /// </summary>
+    private void ApplyGelgitPreset()
+    {
+        // Research: Gelgit Ebru
+        // - Viskozite: Orta (3-5 cP)
+        // - Surface tension: 0.04 N/m
+        // - Çizgi kalınlığı: 1-3 mm
+        
+        SetBathParameters(0.01f, 0.003f, 0.01f, 23f); // %1 kitre, %0.3 öd, 1.0 cm, 23°C
+    }
+    
+    /// <summary>
+    /// Tarama deseni oluşturur
+    /// Research: Orta-Yüksek viskozite (4-8 cP), Surface tension: 0.04-0.06 N/m, Tarak aralığı: 2-5 mm
+    /// </summary>
     private void CreateTaramaPattern(Vector2 center, float size)
     {
         // Tarama (Combed) pattern - parallel lines
+        // Research: Orta-Yüksek viskozite, orta-yüksek yüzey gerilimi
+        
+        ApplyTarakliPreset();
+        
         PaintColor[] colors = GetTraditionalColorsForPattern();
         
         float lineSpacing = size * 0.2f;
@@ -471,14 +645,35 @@ public class PaintManager : MonoBehaviour
                     offset + Random.Range(-lineWidth * 0.4f, lineWidth * 0.4f)
                 );
                 
-                fluidSolver.AddPaint(pos, color.color, paintAmount * 0.6f * color.density, brushSize * 0.8f);
+                fluidSolver.AddPaint(pos, color.color, paintAmount * 0.6f * color.density, brushSize * 0.8f, GetColorIndex(color.name));
             }
         }
     }
     
+    /// <summary>
+    /// Taraklı deseni için ön ayarları uygular
+    /// </summary>
+    private void ApplyTarakliPreset()
+    {
+        // Research: Taraklı Ebru
+        // - Viskozite: Orta-Yüksek (4-8 cP)
+        // - Surface tension: 0.04-0.06 N/m
+        // - Tarak aralığı: 2-5 mm
+        
+        SetBathParameters(0.015f, 0.0035f, 0.012f, 22f); // %1.5 kitre, %0.35 öd, 1.2 cm, 22°C
+    }
+    
+    /// <summary>
+    /// Serpmeli deseni oluşturur
+    /// Research: Düşük-Orta viskozite (1-3 cP), Diffusion: Çok düşük (0.0005), Hassas kontrol gerektirir
+    /// </summary>
     private void CreateSerpmeliPattern(Vector2 center, float size)
     {
         // Serpmeli (Wavy) pattern
+        // Research: Düşük-Orta viskozite, çok düşük diffüzyon
+        
+        ApplyCicekPreset();
+        
         PaintColor[] colors = GetTraditionalColorsForPattern();
         
         for (int i = 0; i < 4; i++)
@@ -495,11 +690,27 @@ public class PaintManager : MonoBehaviour
                 
                 Vector2 pos = center + new Vector2(x, y);
                 
-                fluidSolver.AddPaint(pos, color.color, paintAmount * 0.5f * color.density, brushSize * 0.7f);
+                fluidSolver.AddPaint(pos, color.color, paintAmount * 0.5f * color.density, brushSize * 0.7f, GetColorIndex(color.name));
             }
         }
     }
     
+    /// <summary>
+    /// Çiçek deseni için ön ayarları uygular
+    /// </summary>
+    private void ApplyCicekPreset()
+    {
+        // Research: Çiçek Ebru
+        // - Viskozite: Düşük-Orta (1-3 cP)
+        // - Diffusion: Çok düşük (0.0005)
+        // - Hassas kontrol gerektirir
+        
+        SetBathParameters(0.0075f, 0.0025f, 0.008f, 21f); // %0.75 kitre, %0.25 öd, 0.8 cm, 21°C
+    }
+    
+    /// <summary>
+    /// Desenler için geleneksel renklerin bir alt kümesini döndürür
+    /// </summary>
     private PaintColor[] GetTraditionalColorsForPattern()
     {
         // Select a subset of traditional colors for patterns
@@ -516,7 +727,7 @@ public class PaintManager : MonoBehaviour
     }
     
     /// <summary>
-    /// Set bath parameters (kitre ratio, bile ratio, water depth, temperature)
+    /// Banyo parametrelerini ayarlar (kitre oranı, öd oranı, su derinliği, sıcaklık)
     /// </summary>
     public void SetBathParameters(float kitre, float bile, float depth, float temp = 22f)
     {
@@ -535,7 +746,29 @@ public class PaintManager : MonoBehaviour
     }
     
     /// <summary>
-    /// Set bile ratio
+    /// Belirli bir desene göre ön ayarı uygular
+    /// </summary>
+    public void ApplyPatternPreset(PatternType patternType)
+    {
+        switch (patternType)
+        {
+            case PatternType.Battal:
+                ApplyBattalPreset();
+                break;
+            case PatternType.Gelgit:
+                ApplyGelgitPreset();
+                break;
+            case PatternType.Tarama:
+                ApplyTarakliPreset();
+                break;
+            case PatternType.Serpmeli:
+                ApplyCicekPreset();
+                break;
+        }
+    }
+    
+    /// <summary>
+    /// Öd oranını ayarlar
     /// </summary>
     public void SetBileRatio(float ratio)
     {
@@ -547,7 +780,7 @@ public class PaintManager : MonoBehaviour
     }
     
     /// <summary>
-    /// Set temperature
+    /// Sıcaklığı ayarlar
     /// </summary>
     public void SetTemperature(float temp)
     {
@@ -559,17 +792,51 @@ public class PaintManager : MonoBehaviour
     }
     
     /// <summary>
-    /// Get current bile ratio
+    /// Kitre oranını ayarlar
+    /// </summary>
+    public void SetKitreRatio(float ratio)
+    {
+        kitreRatio = Mathf.Clamp(ratio, 0f, 0.02f);
+        if (fluidSolver != null)
+        {
+            fluidSolver.SetKitreRatio(kitreRatio);
+        }
+    }
+    
+    /// <summary>
+    /// Su derinliğini ayarlar
+    /// </summary>
+    public void SetWaterDepth(float depth)
+    {
+        waterDepth = Mathf.Clamp(depth, 0.005f, 0.02f);
+        if (fluidSolver != null)
+        {
+            fluidSolver.SetWaterDepth(waterDepth);
+        }
+    }
+    
+    /// <summary>
+    /// Şu anki öd oranını döndürür
     /// </summary>
     public float GetBileRatio() { return bileRatio; }
     
     /// <summary>
-    /// Get current temperature
+    /// Şu anki sıcaklığı döndürür
     /// </summary>
     public float GetTemperature() { return temperature; }
     
     /// <summary>
-    /// Set brush mode
+    /// Şu anki kitre oranını döndürür
+    /// </summary>
+    public float GetKitreRatio() { return kitreRatio; }
+    
+    /// <summary>
+    /// Şu anki su derinliğini döndürür
+    /// </summary>
+    public float GetWaterDepth() { return waterDepth; }
+    
+    /// <summary>
+    /// Fırça modunu ayarlar
     /// </summary>
     public void SetBrushMode(int modeIndex)
     {
@@ -577,7 +844,7 @@ public class PaintManager : MonoBehaviour
     }
     
     /// <summary>
-    /// Set brush size
+    /// Fırça boyutunu ayarlar
     /// </summary>
     public void SetBrushSize(float size)
     {
@@ -585,7 +852,7 @@ public class PaintManager : MonoBehaviour
     }
     
     /// <summary>
-    /// Set paint amount
+    /// Boya miktarını ayarlar
     /// </summary>
     public void SetPaintAmount(float amount)
     {
@@ -593,7 +860,7 @@ public class PaintManager : MonoBehaviour
     }
     
     /// <summary>
-    /// Switch between traditional and modern colors
+    /// Renk setini değiştirir (geleneksel/modern)
     /// </summary>
     public void ToggleColorSet()
     {
@@ -602,7 +869,7 @@ public class PaintManager : MonoBehaviour
     }
     
     /// <summary>
-    /// Select next color
+    /// Sonraki renge geçer
     /// </summary>
     public void NextColor()
     {
@@ -611,7 +878,7 @@ public class PaintManager : MonoBehaviour
     }
     
     /// <summary>
-    /// Select previous color
+    /// Önceki renge geçer
     /// </summary>
     public void PreviousColor()
     {
@@ -620,7 +887,7 @@ public class PaintManager : MonoBehaviour
     }
     
     /// <summary>
-    /// Get list of traditional colors
+    /// Tüm geleneksel renklerin listesini döndürür
     /// </summary>
     public List<PaintColor> GetTraditionalColors()
     {
@@ -628,7 +895,7 @@ public class PaintManager : MonoBehaviour
     }
     
     /// <summary>
-    /// Get list of modern colors
+    /// Tüm modern renklerin listesini döndürür
     /// </summary>
     public List<PaintColor> GetModernColors()
     {
@@ -636,7 +903,7 @@ public class PaintManager : MonoBehaviour
     }
     
     /// <summary>
-    /// Get current color index
+    /// Şu anki renk indeksini döndürür
     /// </summary>
     public int GetCurrentColorIndex()
     {
@@ -644,7 +911,7 @@ public class PaintManager : MonoBehaviour
     }
     
     /// <summary>
-    /// Get whether using traditional colors
+    /// Geleneksel renkler kullanılıp kullanılmadığını döndürür
     /// </summary>
     public bool GetUsingTraditionalColors()
     {
@@ -652,11 +919,35 @@ public class PaintManager : MonoBehaviour
     }
     
     /// <summary>
-    /// Set current color by index
+    /// Şu anki renk indeksini ayarlar
     /// </summary>
     public void SetCurrentColorIndex(int index)
     {
         int maxIndex = useTraditionalColors ? traditionalColors.Count : modernColors.Count;
         currentColorIndex = Mathf.Clamp(index, 0, maxIndex - 1);
+    }
+    
+    /// <summary>
+    /// Fırça modunu döndürür
+    /// </summary>
+    public BrushMode GetBrushMode()
+    {
+        return brushMode;
+    }
+    
+    /// <summary>
+    /// Fırça boyutunu döndürür
+    /// </summary>
+    public float GetBrushSize()
+    {
+        return brushSize;
+    }
+    
+    /// <summary>
+    /// Boya miktarını döndürür
+    /// </summary>
+    public float GetPaintAmount()
+    {
+        return paintAmount;
     }
 }
