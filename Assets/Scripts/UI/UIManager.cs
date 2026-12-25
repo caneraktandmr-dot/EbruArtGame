@@ -686,22 +686,3 @@ public class UIManager : MonoBehaviour
             messagePanel.SetActive(false);
     }
 }
-
-/// <summary>
-/// Simple progress bar component
-/// </summary>
-[System.Serializable]
-public class ProgressBar
-{
-    public Image fillImage;
-    
-    public float value
-    {
-        get { return fillImage != null ? fillImage.fillAmount : 0f; }
-        set
-        {
-            if (fillImage != null)
-                fillImage.fillAmount = Mathf.Clamp01(value);
-        }
-    }
-}

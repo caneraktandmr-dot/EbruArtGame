@@ -94,6 +94,12 @@ public class EbruData
     
     [Tooltip("Kitre yoğunluğu")]
     public float kitreDensity = 1010f; // kg/m³
+
+    [Tooltip("Research Desk'ten gelen taban kitre viskozitesi")]
+    public float kitreBaseViscosity = 0.001f;
+
+    [Tooltip("Research Desk'ten gelen kitre yüzey gerilimi modifikatörü")]
+    public float kitreSurfaceTensionMod = 0.04f;
     
     [Header("Öd (Sığır Safrası) Özellikleri")]
     [Tooltip("Öd oranı (ağırlıkça). Research: %0.1-%0.5 = 0.001-0.005")]

@@ -480,6 +480,23 @@ EbruArtGame/
 
 ---
 
+## Genişletilmiş özellik katmanı
+
+`Assets/Scripts/Features` altındaki bileşenler şu işlevleri sağlar:
+
+- **EbruFeatureManager:** Eser kaydı (1024x1024 ve 2048x2048 PNG), yeniden adlandırma, favoriler, silme ve yerel dosya paylaşım bağlantısı; dört dersin ilerlemesi; puan, seviye ve 20 başarım; sanal para ve dükkan; 60/120/180 saniyelik meydan okuma; deterministik desen önerileri.
+- **EbruUXManager:** Yerel olarak üretilen ses efektleri/müzik, koyu/açık/renkli tema ve İngilizce, Türkçe, Arapça, Farsça, Fransızca, İtalyanca, Çince, Japonca metin desteği.
+- **TouchBrushController:** Tek dokunma ile boyama, iki parmakla yakınlaştırma ve döndürme.
+- **WaterSurface3D:** Animasyonlu 3D su mesh'i ve normal hesaplama. Bu, DOTS/ECS sıvı çözücü değildir.
+- **AkkaseController:** Mevcut kağıt transferinden 2–4 baskı simülasyonu. Arap zamkı burada aktarım gücü ayarıdır, kimya simülasyonu değildir.
+- **MasterReferenceMode:** Kullanıcı veya üretilmiş referans görseli ile piksel tabanlı benzerlik ölçümü.
+
+Bu katman veri ve oyun mantığını sağlar; yeni galeri/ders/dükkan panellerinin düğmelerini sahne UI'sına bağlamak gerekir. Gerçek sanatçı görseli kütüphanesi, çevrimiçi paylaşım, DOTS/ECS, Oculus VR/AR ve haptik, ML-Agents tabanlı yapay zekâ ve Android/iOS build dosyaları bu değişiklikle tamamlanmamıştır; ilgili SDK, görsel varlıkları, cihaz ve build onayı gerekir.
+
+EditMode testleri `Assets/Tests/Editor/EbruFeatureTests.cs` altındadır.
+
+---
+
 ## Gelecek Geliştirmeler
 
 - [ ] 3D sıvı simülasyonu (gerçekçi dalgalar)

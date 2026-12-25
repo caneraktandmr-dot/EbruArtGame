@@ -19,6 +19,12 @@ public class ProgressBar : MonoBehaviour
         }
     }
     
+    public float value
+    {
+        get { return currentValue; }
+        set { SetValue(value); }
+    }
+
     public void SetValue(float value)
     {
         currentValue = Mathf.Clamp01(value);

@@ -1,5 +1,6 @@
 using UnityEngine;
 using System.Collections;
+using System.Collections.Generic;
 
 /// <summary>
 /// Research Desk'ten verileri almak için kullanılan sınıf
@@ -206,8 +207,8 @@ public static class ResearchDataConverter
         EbruData result = new EbruData();
         
         // Su parametreleri
-        result.waterViscosity = CalculateWaterViscosity(rawData.waterTemperature);
-        result.waterSurfaceTension = CalculateWaterSurfaceTension(rawData.waterTemperature);
+        result.pureWaterViscosity = CalculateWaterViscosity(rawData.waterTemperature);
+        result.pureWaterSurfaceTension = CalculateWaterSurfaceTension(rawData.waterTemperature);
         
         // Kitre parametreleri
         result.kitreBaseViscosity = CalculateKitreViscosity(rawData.kitreConcentration, rawData.kitrePurity);
@@ -296,7 +297,7 @@ public static class ResearchDataConverter
     
     private static string GetEnglishName(string turkishName)
     {
-        switch (türkishName)
+        switch (turkishName)
         {
             case "Kırmızı": return "Red";
             case "Mavi": return "Blue";

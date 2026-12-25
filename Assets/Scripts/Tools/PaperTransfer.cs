@@ -25,7 +25,7 @@ public class PaperTransfer : MonoBehaviour
     private FluidSolver2D fluidSolver;
     private PaintManager paintManager;
     
-    private enum PaperState
+    public enum PaperState
     {
         Idle,           // Paper is above, not touching
         Lowering,       // Paper is moving down
@@ -167,7 +167,7 @@ public class PaperTransfer : MonoBehaviour
                 Random.Range(-paperHeight * 0.45f, paperHeight * 0.45f)
             );
             
-            Vector2 worldPos = transform.position + new Vector3(localPos.x, 0, localPos.y);
+            Vector3 worldPos = transform.position + new Vector3(localPos.x, 0, localPos.y);
             
             // Get density at this position
             float density = fluidSolver.GetDensityAtPosition(new Vector2(worldPos.x, worldPos.z));

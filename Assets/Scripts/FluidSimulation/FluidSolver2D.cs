@@ -156,6 +156,18 @@ public class FluidSolver2D : MonoBehaviour
     public float ComputedSurfaceTension => computedSurfaceTension;
     public float ComputedDiffusionRate => computedDiffusionRate;
 
+    public float viscosity
+    {
+        get { return computedViscosity; }
+        set { computedViscosity = value; }
+    }
+
+    public float surfaceTension
+    {
+        get { return computedSurfaceTension; }
+        set { computedSurfaceTension = value; }
+    }
+
     private void Awake()
     {
         InitializeSimulation();
@@ -272,7 +284,7 @@ public class FluidSolver2D : MonoBehaviour
     /// <summary>
     /// Belirli bir desene göre parametreleri ayarlar
     /// </summary>
-    public void ApplyPatternPreset(EbruData.PatternPreset preset)
+    public void ApplyPatternPreset(PatternPreset preset)
     {
         if (preset == null) return;
         
