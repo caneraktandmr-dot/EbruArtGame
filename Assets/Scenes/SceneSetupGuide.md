@@ -274,3 +274,13 @@ Tüm slider, button ve text referanslarını ilgili UI elemanlarına atayın.
 - Paper objesi, kağıdın fiziksel temsilidir
 - UI elemanları, oyunun durumu değiştiğinde otomatik olarak gösterilir/gizlenir
 - FluidSolver2D, her frame'de otomatik olarak simülasyonu günceller
+
+## Genişletilmiş bileşenleri sahneye ekleme
+
+1. GameManager nesnesine `EbruFeatureManager` ekleyin ve PaintManager, PaperTransfer ile EbruGameManager referanslarını atayın.
+2. Aynı nesneye `EbruUXManager` ekleyin. Ses ve dil ayarları PlayerPrefs ile saklanır.
+3. Mobil için ayrı bir nesneye `TouchBrushController` ekleyin; PaintManager ve ana kamera referanslarını atayın.
+4. Su yüzeyi nesnesine `WaterSurface3D` ekleyin; MeshRenderer materialini atayın. Bu bileşen DOTS değildir.
+5. `AkkaseController` ve `MasterReferenceMode` bileşenlerini ekleyin; PaperTransfer ve istenen referans dokusunu atayın.
+6. Yeni paneller için düğmeler `SaveArtwork`, `CompleteLessonStep`, `Purchase`, `StartTimedChallenge`, `StartAkkase` ve `Compare` metotlarını çağırmalıdır.
+7. Unity 2021.3 projesinde UI, TextMeshPro, Audio, Physics ve Image Conversion modüllerini Package Manager'dan etkinleştirin.

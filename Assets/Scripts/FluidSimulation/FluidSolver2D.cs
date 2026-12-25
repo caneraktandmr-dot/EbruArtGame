@@ -5,92 +5,127 @@ using UnityEngine;
 /// Based on Stable Fluids method with additions for surface tension, paint behavior,
 /// and traditional Ebru physics (kitre, bile/od)
 /// 
+/// ==== ARAŞTIRMA RAPORU PARAMETRELERİ ====
+/// 
 /// Research-based parameters from traditional Ebru art:
 /// - Surface tension: 0.03-0.07 N/m (reduced by kitre)
 /// - Viscosity: 1.0-10.0 cP (increased by kitre)
-/// - Kitre ratio: 0.5-2% (by weight)
-/// - Bile ratio: 0.1-0.5% (by weight)
-/// - Water depth: 0.5-2.0 cm
-/// - Temperature: 20-25C
+/// - Kitre ratio: 0.5-2% (by weight) = 0.005-0.02
+/// - Bile ratio: 0.1-0.5% (by weight) = 0.001-0.005
+/// - Water depth: 0.5-2.0 cm = 0.005-0.02 m
+/// - Temperature: 20-25°C
+/// 
+/// Physics Formulas:
+/// - Kitre oranı viskoziteye: %0.5 kitre = 1 cP, %2 kitre = 10 cP (doğrusal interpolasyon)
+/// - Öd oranı yüzey gerilimine: Öd, yüzey gerilimini düşürür (karışmazlık sağlar)
+/// - Sıcaklık diffüzyona: 20°C = minimum, 25°C = maximum diffusion
+/// - Kitre oranı diffüzyona: Daha fazla kitre = daha az diffusion
+/// 
+/// Pattern Presets:
+/// - Battal: Yüksek viskozite (5-10 cP), Düşük diffusion (0.001), Surface tension: 0.05 N/m
+/// - Gelgit: Orta viskozite (3-5 cP), Surface tension: 0.04 N/m
+/// - Taraklı: Orta-Yüksek viskozite (4-8 cP), Surface tension: 0.04-0.06 N/m
+/// - Çiçek: Düşük-Orta viskozite (1-3 cP), Çok düşük diffusion (0.0005)
 /// </summary>
 public class FluidSolver2D : MonoBehaviour
 {
-    [Header("Simulation Settings")]
+    [Header("=== SIMÜLASYON AYARLARI ===")]
+    [Tooltip("Çözünürlük. Research: 128x128 (denge noktası)")]
     public int resolution = 128;
+    
+    [Tooltip("Simülasyon ölçeği")]
     public float simulationScale = 10f;
+    
+    [Tooltip("Zaman adımı. Research: 0.01-0.1s")]
     [Range(0.01f, 0.1f)]
     public float timeStep = 0.05f;
+    
+    [Tooltip("Solver iterasyon sayısı")]
     public int solverIterations = 20;
     
-    [Header("Water Properties")]
-    [Tooltip("Pure water viscosity. Research: 0.001 Pa.s = 1 cP")]
+    [Header("=== SU BANYOSU ÖZELLİKLERİ ===")]
+    [Tooltip("Saf su viskozitesi. Research: 0.001 Pa.s = 1 cP")]
     public float waterViscosity = 0.001f;
     
-    [Tooltip("Pure water surface tension. Research: 0.072 N/m, reduced by kitre to 0.03-0.07")]
+    [Tooltip("Saf su yüzey gerilimi. Research: 0.072 N/m")]
     public float waterSurfaceTension = 0.072f;
     
-    [Tooltip("Water density")]
+    [Tooltip("Su yoğunluğu. Research: 1000 kg/m³")]
     public float waterDensity = 1000f;
     
-    [Header("Kitre Properties")]
-    [Tooltip("Kitre ratio by weight. Research: 0.5-2% = 0.005-0.02")]
+    [Header("=== KİTRE (Gum Tragacanth) AYARLARI ===")]
+    [Tooltip("Kitre oranı (ağırlıkça). Research: 0.5-2% = 0.005-0.02")]
     [Range(0f, 0.02f)]
-    public float kitreRatio = 0.01f;
+    public float kitreRatio = 0.01f; // %1.0 (boza kıvamı - önerilen)
     
-    [Tooltip("Maximum viscosity from kitre. Research: 1-10 cP")]
-    public float maxKitreViscosity = 0.01f;
+    [Tooltip("Maksimum kitre viskozitesi. Research: 10 cP = 0.01 Pa.s")]
+    public float maxKitreViscosity = 0.01f; // 10 cP
     
-    [Tooltip("Kitre effect on surface tension")]
+    [Tooltip("Minimum kitre viskozitesi. Research: 1 cP = 0.001 Pa.s")]
+    public float minKitreViscosity = 0.001f; // 1 cP
+    
+    [Tooltip("Kitre yoğunluğu")]
+    public float kitreDensity = 1010f; // kg/m³
+    
+    [Tooltip("Kitre yüzey gerilim modifikatörü")]
     public float kitreSurfaceTensionMod = 0.04f;
     
-    [Tooltip("Kitre density")]
-    public float kitreDensity = 1010f;
-    
-    [Header("Bile (Oed) Properties")]
-    [Tooltip("Bile ratio by weight. Research: 0.1-0.5% = 0.001-0.005")]
+    [Header("=== ÖD (Sığır Safrası) AYARLARI ===")]
+    [Tooltip("Öd oranı (ağırlıkça). Research: 0.1-0.5% = 0.001-0.005")]
     [Range(0f, 0.005f)]
-    public float bileRatio = 0.003f;
+    public float bileRatio = 0.003f; // %0.3 (varsayılan)
     
-    [Tooltip("Bile non-mixing factor")]
+    [Tooltip("Öd karışmazlık faktörü. Research: 0.9")]
     [Range(0f, 1f)]
     public float bileNonMixingFactor = 0.9f;
     
-    [Header("Paint Properties")]
-    [Tooltip("Paint viscosity multiplier")]
+    [Tooltip("Öd yüzey gerilim efekti")]
+    public float bileSurfaceTensionEffect = 0.02f; // %0.5 öd = 0.02 N/m düşüş
+    
+    [Header("=== BOYA ÖZELLİKLERİ ===")]
+    [Tooltip("Boya viskozite çarpanı")]
     public float paintViscosityMultiplier = 1.5f;
     
-    [Tooltip("Paint surface tension")]
+    [Tooltip("Boya yüzey gerilimi")]
     public float paintSurfaceTension = 0.05f;
     
-    [Tooltip("Paint density relative to water")]
+    [Tooltip("Boya yoğunluğu (su = 1.0)")]
     public float paintDensity = 1.2f;
     
-    [Tooltip("Density difference. Research: 0.3 (boya/su)")]
-    public float densityDiff = 0.3f;
-    
-    [Header("Diffusion")]
-    [Tooltip("Base diffusion rate. Research: 0.01")]
+    [Header("=== DIFFÜZYON AYARLARI ===")]
+    [Tooltip("Temel diffüzyon oranı. Research: 0.001-0.1")]
     public float diffusion = 0.01f;
     
+    [Tooltip("Yoğunluk diffüzyonu")]
     public float densityDiffusion = 0.0f;
     
-    [Header("Bath Settings")]
-    [Tooltip("Water depth in meters. Research: 0.005-0.02 m (0.5-2 cm)")]
+    [Header("=== BATH AYARLARI ===")]
+    [Tooltip("Su derinliği (metre). Research: 0.5-2.0 cm = 0.005-0.02 m")]
     [Range(0.005f, 0.02f)]
-    public float waterDepth = 0.01f;
+    public float waterDepth = 0.01f; // 1.0 cm (önerilen)
     
-    [Tooltip("Temperature in Celsius. Research: 20-25C")]
+    [Tooltip("Sıcaklık (°C). Research: 20-25°C optimal")]
     [Range(20f, 25f)]
     public float temperature = 22f;
     
-    [Header("Numerical Coefficients")]
+    [Header("=== SAYISAL KATSAYICILAR ===")]
+    [Tooltip("Viskozite katsayısı. Research: 0.01-0.1")]
+    [Range(0.01f, 0.1f)]
     public float viscosityCoefficient = 0.05f;
+    
+    [Tooltip("Yüzey gerilim katsayısı. Research: 0.01-0.1")]
+    [Range(0.01f, 0.1f)]
     public float surfaceTensionCoefficient = 0.03f;
     
-    [Header("Debug")]
+    [Tooltip("Yoğunluk farkı. Research: 0.1-0.5 (boya/su)")]
+    [Range(0.1f, 0.5f)]
+    public float densityDiff = 0.3f;
+    
+    [Header("=== DEBUG ===")]
     public bool showDebugInfo = false;
     public bool pauseSimulation = false;
 
+    // Private fields for fluid simulation
     private float[,] velocityX;
     private float[,] velocityY;
     private float[,] velocityXPrev;
@@ -106,12 +141,32 @@ public class FluidSolver2D : MonoBehaviour
     private Texture2D displayTexture;
     private bool needsTextureUpdate = true;
 
+    // Computed parameters (hesaplanan değerler)
+    private float computedViscosity;
+    private float computedSurfaceTension;
+    private float computedDiffusionRate;
+    private float temperatureFactor;
+    private float depthFactor;
+
     private int N => resolution;
     private float dx => simulationScale / N;
     
-    private float computedViscosity;
-    private float computedSurfaceTension;
-    private float temperatureFactor;
+    // Public properties for computed values
+    public float ComputedViscosity => computedViscosity;
+    public float ComputedSurfaceTension => computedSurfaceTension;
+    public float ComputedDiffusionRate => computedDiffusionRate;
+
+    public float viscosity
+    {
+        get { return computedViscosity; }
+        set { computedViscosity = value; }
+    }
+
+    public float surfaceTension
+    {
+        get { return computedSurfaceTension; }
+        set { computedSurfaceTension = value; }
+    }
 
     private void Awake()
     {
@@ -119,6 +174,9 @@ public class FluidSolver2D : MonoBehaviour
         UpdateComputedParameters();
     }
 
+    /// <summary>
+    /// Simülasyonu başlatır
+    /// </summary>
     private void InitializeSimulation()
     {
         velocityX = new float[N, N];
@@ -143,12 +201,99 @@ public class FluidSolver2D : MonoBehaviour
         System.Array.Clear(paintType, 0, paintType.Length);
     }
 
-    private void UpdateComputedParameters()
+    /// <summary>
+    /// Kitre oranını viskoziteye çevir
+    /// Research: %0.5 kitre = 1 cP, %2 kitre = 10 cP
+    /// </summary>
+    private float CalculateViscosityFromKitre(float kitreRatio)
     {
-        float kitreFactor = kitreRatio / 0.02f;
-        computedViscosity = Mathf.Lerp(waterViscosity, maxKitreViscosity, kitreFactor);
-        computedSurfaceTension = Mathf.Lerp(waterSurfaceTension, waterSurfaceTension - kitreSurfaceTensionMod, kitreFactor);
+        // Kitre oranını yüzdeye çevir
+        float kitrePercentage = kitreRatio * 100f; // 0.005-0.02 -> 0.5-2%
+        
+        // Doğrusal interpolasyon: 0.5% = 1 cP, 2% = 10 cP
+        // Formula: viscosity = min + (max - min) * (percentage - minPct) / (maxPct - minPct)
+        float normalized = Mathf.InverseLerp(0.5f, 2f, kitrePercentage);
+        float viscosity_cP = Mathf.Lerp(1f, 10f, normalized);
+        
+        // cP'den Pa.s'e çevir (1 cP = 0.001 Pa.s)
+        return viscosity_cP * 0.001f;
+    }
+
+    /// <summary>
+    /// Öd ve kitre etkisiyle yüzey gerilimini hesapla
+    /// Research: Standart su = 0.072 N/m, Kitreli su = 0.03-0.07 N/m, Öd = düşürür
+    /// </summary>
+    private float CalculateSurfaceTension(float kitreRatio, float bileRatio)
+    {
+        // Kitre etkisi: %0.5 kitre -> 0.07 N/m, %2 kitre -> 0.03 N/m
+        float kitrePercentage = kitreRatio * 100f;
+        float kitreSurfaceMod = Mathf.Lerp(0.07f, 0.03f, Mathf.InverseLerp(0.5f, 2f, kitrePercentage));
+        
+        // Öd etkisi: %0.1 öd -> 0.0 N/m düşüş, %0.5 öd -> 0.02 N/m düşüş
+        float bilePercentage = bileRatio * 100f;
+        float bileSurfaceMod = Mathf.Lerp(0f, 0.02f, Mathf.InverseLerp(0.1f, 0.5f, bilePercentage));
+        
+        // Son hesap: Standart su - kitre etkisi - öd etkisi
+        float surfaceTension = waterSurfaceTension - kitreSurfaceMod - bileSurfaceMod;
+        
+        // Minimum sınırla
+        return Mathf.Max(surfaceTension, 0.03f);
+    }
+
+    /// <summary>
+    /// Sıcaklık etkisiyle diffüzyon oranını hesapla
+    /// Research: 20°C = minimum, 25°C = maximum, Kitre arttıkça diffusion azalır
+    /// </summary>
+    private float CalculateDiffusionRate(float temperature, float kitreRatio)
+    {
+        // Sıcaklık normalizasyonu: 20°C = 0, 25°C = 1
+        float tempNormalized = Mathf.InverseLerp(20f, 25f, temperature);
+        
+        // Sıcaklığa göre diffüzyon: 20°C = 0.001, 25°C = 0.01
+        float tempDiffusion = Mathf.Lerp(0.001f, 0.01f, tempNormalized);
+        
+        // Kitre etkisi: %0.5 kitre = maksimum diffusion, %2 kitre = minimum diffusion
+        // Kitre arttıkça diffusion %50 azalır
+        float kitrePercentage = kitreRatio * 100f;
+        float kitreDiffusionFactor = Mathf.Lerp(1f, 0.5f, Mathf.InverseLerp(0.5f, 2f, kitrePercentage));
+        
+        return tempDiffusion * kitreDiffusionFactor * diffusion;
+    }
+
+    /// <summary>
+    /// Tüm hesaplanan parametreleri günceller
+    /// </summary>
+    public void UpdateComputedParameters()
+    {
+        // Kitre oranını viskoziteye çevir
+        computedViscosity = CalculateViscosityFromKitre(kitreRatio);
+        
+        // Öd ve kitre etkisiyle yüzey gerilimini hesapla
+        computedSurfaceTension = CalculateSurfaceTension(kitreRatio, bileRatio);
+        
+        // Sıcaklık ve kitre etkisiyle diffüzyon oranını hesapla
+        computedDiffusionRate = CalculateDiffusionRate(temperature, kitreRatio);
+        
+        // Sıcaklık faktörü (hızlandırma/yalıtım)
         temperatureFactor = 1f + 0.05f * (temperature - 22f);
+        
+        // Derinlik faktörü (su derinliğine göre yavaşlatma)
+        depthFactor = Mathf.Lerp(1.2f, 0.8f, Mathf.InverseLerp(0.005f, 0.02f, waterDepth));
+    }
+
+    /// <summary>
+    /// Belirli bir desene göre parametreleri ayarlar
+    /// </summary>
+    public void ApplyPatternPreset(PatternPreset preset)
+    {
+        if (preset == null) return;
+        
+        kitreRatio = preset.recommendedKitreRatio;
+        bileRatio = preset.recommendedBileRatio;
+        waterDepth = preset.recommendedWaterDepth;
+        temperature = preset.recommendedTemperature;
+        
+        UpdateComputedParameters();
     }
 
     private void Update()
@@ -162,13 +307,18 @@ public class FluidSolver2D : MonoBehaviour
         }
     }
 
+    /// <summary>
+    /// Simülasyonu bir adım ilerletir
+    /// </summary>
     public void StepSimulation()
     {
+        // Önceki durumları kaydet
         System.Array.Copy(velocityX, velocityXPrev, velocityX.Length);
         System.Array.Copy(velocityY, velocityYPrev, velocityY.Length);
         System.Array.Copy(density, densityPrev, density.Length);
         System.Array.Copy(paintType, paintTypePrev, paintType.Length);
 
+        // Fizik adımları
         AddExternalForces();
         ApplyViscosity();
         ApplySurfaceTension();
@@ -181,45 +331,67 @@ public class FluidSolver2D : MonoBehaviour
         needsTextureUpdate = true;
     }
 
+    /// <summary>
+    /// Dış kuvvetleri ekler (yerçekimi, vs.)
+    /// </summary>
     private void AddExternalForces()
     {
         for (int i = 0; i < N; i++)
         {
             for (int j = 0; j < N; j++)
             {
-                velocityY[i, j] += -0.001f * density[i, j] * Time.deltaTime / timeStep;
+                // Yerçekimi etkisi (boyalar batıyorsa)
+                velocityY[i, j] += -0.001f * density[i, j] * Time.deltaTime / timeStep * depthFactor;
             }
         }
     }
 
+    /// <summary>
+    /// Viskoziteyi uygular (Stable Fluids method)
+    /// </summary>
     private void ApplyViscosity()
     {
-        float vis = computedViscosity * viscosityCoefficient;
-        for (int i = 1; i < N - 1; i++)
+        float vis = computedViscosity * viscosityCoefficient * depthFactor;
+        
+        for (int iter = 0; iter < solverIterations; iter++)
         {
-            for (int j = 1; j < N - 1; j++)
+            for (int i = 1; i < N - 1; i++)
             {
-                velocityX[i, j] = (velocityXPrev[i, j] +
-                    vis * (velocityXPrev[i+1, j] + velocityXPrev[i-1, j] +
-                           velocityXPrev[i, j+1] + velocityXPrev[i, j-1])) /
-                    (1 + 4 * vis);
-                velocityY[i, j] = (velocityYPrev[i, j] +
-                    vis * (velocityYPrev[i+1, j] + velocityYPrev[i-1, j] +
-                           velocityYPrev[i, j+1] + velocityYPrev[i, j-1])) /
-                    (1 + 4 * vis);
+                for (int j = 1; j < N - 1; j++)
+                {
+                    velocityX[i, j] = (velocityXPrev[i, j] +
+                        vis * (velocityXPrev[i+1, j] + velocityXPrev[i-1, j] +
+                               velocityXPrev[i, j+1] + velocityXPrev[i, j-1])) /
+                        (1 + 4 * vis);
+                    velocityY[i, j] = (velocityYPrev[i, j] +
+                        vis * (velocityYPrev[i+1, j] + velocityYPrev[i-1, j] +
+                               velocityYPrev[i, j+1] + velocityYPrev[i, j-1])) /
+                        (1 + 4 * vis);
+                }
             }
+            ApplyVelocityBoundaryConditions();
         }
     }
 
+    /// <summary>
+    /// Yüzey gerilimini uygular
+    /// </summary>
     private void ApplySurfaceTension()
     {
         float tension = computedSurfaceTension * surfaceTensionCoefficient;
+        
         for (int i = 1; i < N - 1; i++)
         {
             for (int j = 1; j < N - 1; j++)
             {
+                // Eğriliği hesapla (curvature)
                 float curvature = GetCurvature(i, j);
+                
+                // Yüzey gerilim kuvvetini hesapla
+                // F = tension * curvature * density
                 float forceScale = tension * curvature * density[i, j];
+                
+                // Kuvveti uygula
                 velocityX[i, j] += -forceScale * (velocityX[i+1, j] - velocityX[i-1, j] +
                                               velocityX[i, j+1] - velocityX[i, j-1]) * 0.5f * Time.deltaTime;
                 velocityY[i, j] += -forceScale * (velocityY[i+1, j] - velocityY[i-1, j] +
@@ -228,15 +400,25 @@ public class FluidSolver2D : MonoBehaviour
         }
     }
 
+    /// <summary>
+    /// Eğriliği hesaplar (curvature calculation)
+    /// </summary>
     private float GetCurvature(int i, int j)
     {
+        // İkinci türevleri hesapla
         float d2x = velocityX[i+1, j] - 2 * velocityX[i, j] + velocityX[i-1, j];
         float d2y = velocityY[i, j+1] - 2 * velocityY[i, j] + velocityY[i, j-1];
+        
+        // Eğrilik (curvature) = sqrt(d2x² + d2y²)
         return Mathf.Sqrt(d2x * d2x + d2y * d2y);
     }
 
+    /// <summary>
+    /// Basınç projeksiyonunu uygular (divergence-free velocity field)
+    /// </summary>
     private void Project()
     {
+        // Divergence hesapla
         for (int i = 1; i < N - 1; i++)
         {
             for (int j = 1; j < N - 1; j++)
@@ -247,6 +429,7 @@ public class FluidSolver2D : MonoBehaviour
             }
         }
         
+        // Basınç hesapla (Poisson equation)
         for (int iter = 0; iter < solverIterations; iter++)
         {
             for (int i = 1; i < N - 1; i++)
@@ -261,6 +444,7 @@ public class FluidSolver2D : MonoBehaviour
             ApplyPressureBoundaryConditions();
         }
         
+        // Basıncı velocity'e uygula
         for (int i = 1; i < N - 1; i++)
         {
             for (int j = 1; j < N - 1; j++)
@@ -271,6 +455,9 @@ public class FluidSolver2D : MonoBehaviour
         }
     }
 
+    /// <summary>
+    /// Basınç sınır koşullarını uygular
+    /// </summary>
     private void ApplyPressureBoundaryConditions()
     {
         for (int i = 0; i < N; i++)
@@ -285,7 +472,10 @@ public class FluidSolver2D : MonoBehaviour
         }
     }
 
-    private void ApplyBoundaryConditions()
+    /// <summary>
+    /// Hız sınır koşullarını uygular
+    /// </summary>
+    private void ApplyVelocityBoundaryConditions()
     {
         for (int i = 0; i < N; i++)
         {
@@ -301,6 +491,14 @@ public class FluidSolver2D : MonoBehaviour
             velocityY[0, j] = -velocityY[1, j];
             velocityY[N-1, j] = -velocityY[N-2, j];
         }
+    }
+
+    /// <summary>
+    /// Tüm sınır koşullarını uygular
+    /// </summary>
+    private void ApplyBoundaryConditions()
+    {
+        ApplyVelocityBoundaryConditions();
         
         for (int i = 0; i < N; i++)
         {
@@ -318,8 +516,12 @@ public class FluidSolver2D : MonoBehaviour
         }
     }
 
+    /// <summary>
+    /// Adveksiyon (taşıma) uygular
+    /// </summary>
     private void Advection()
     {
+        // Hız alanını taşı
         for (int i = 1; i < N - 1; i++)
         {
             for (int j = 1; j < N - 1; j++)
@@ -334,6 +536,7 @@ public class FluidSolver2D : MonoBehaviour
                 float s0 = 1 - s1;
                 float t1 = y - j0;
                 float t0 = 1 - t1;
+                
                 velocityX[i, j] =
                     s0 * (t0 * velocityXPrev[i0, j0] + t1 * velocityXPrev[i0, j0+1]) +
                     s1 * (t0 * velocityXPrev[i0+1, j0] + t1 * velocityXPrev[i0+1, j0+1]);
@@ -343,6 +546,7 @@ public class FluidSolver2D : MonoBehaviour
             }
         }
         
+        // Yoğunluğu ve boya tipini taşı
         for (int i = 1; i < N - 1; i++)
         {
             for (int j = 1; j < N - 1; j++)
@@ -357,6 +561,7 @@ public class FluidSolver2D : MonoBehaviour
                 float s0 = 1 - s1;
                 float t1 = y - j0;
                 float t0 = 1 - t1;
+                
                 density[i, j] =
                     s0 * (t0 * densityPrev[i0, j0] + t1 * densityPrev[i0, j0+1]) +
                     s1 * (t0 * densityPrev[i0+1, j0] + t1 * densityPrev[i0+1, j0+1]);
@@ -367,18 +572,25 @@ public class FluidSolver2D : MonoBehaviour
         }
     }
 
+    /// <summary>
+    /// Yoğunluk diffüzyonunu uygular
+    /// </summary>
     private void ApplyDensityDiffusion()
     {
-        float diff = diffusion * temperatureFactor;
+        float diff = computedDiffusionRate * temperatureFactor * bileNonMixingFactor;
+        
         for (int i = 1; i < N - 1; i++)
         {
             for (int j = 1; j < N - 1; j++)
             {
+                // Yoğunluk diffüzyonu
                 density[i, j] = (densityPrev[i, j] +
                     diff * (densityPrev[i+1, j] + densityPrev[i-1, j] +
                            densityPrev[i, j+1] + densityPrev[i, j-1])) /
                     (1 + 4 * diff);
                 
+                // Boya tipi diffüzyonu (karışmazlık faktörü ile)
+                // Öd sayesinde boyalar karışmaz
                 paintType[i, j] = (paintTypePrev[i, j] +
                     (diff * bileNonMixingFactor) * (paintTypePrev[i+1, j] + paintTypePrev[i-1, j] +
                            paintTypePrev[i, j+1] + paintTypePrev[i, j-1])) /
@@ -387,6 +599,9 @@ public class FluidSolver2D : MonoBehaviour
         }
     }
 
+    /// <summary>
+    /// Boya ekler
+    /// </summary>
     public void AddPaint(Vector2 worldPosition, Color paintColor, float amount = 1f, float radius = 0.1f, int paintTypeId = 0)
     {
         Vector2 gridPos = WorldToGrid(worldPosition);
@@ -404,6 +619,8 @@ public class FluidSolver2D : MonoBehaviour
                     float falloff = 1 - (dist / radiusGrid);
                     density[i, j] += amount * falloff * paintDensity;
                     paintType[i, j] = paintTypeId;
+                    
+                    // Boya eklenirken hafif bir dağılım efekti
                     float angle = Random.Range(0f, Mathf.PI * 2f);
                     float speed = amount * 0.1f * falloff;
                     velocityX[i, j] += Mathf.Cos(angle) * speed;
@@ -414,6 +631,9 @@ public class FluidSolver2D : MonoBehaviour
         needsTextureUpdate = true;
     }
 
+    /// <summary>
+    /// Kuvvet ekler (fırça sürükleme, vs.)
+    /// </summary>
     public void AddForce(Vector2 worldPosition, Vector2 force, float radius = 0.1f)
     {
         Vector2 gridPos = WorldToGrid(worldPosition);
@@ -438,6 +658,9 @@ public class FluidSolver2D : MonoBehaviour
         needsTextureUpdate = true;
     }
 
+    /// <summary>
+    /// Dünya koordinatını grid koordinatına çevirir
+    /// </summary>
     private Vector2 WorldToGrid(Vector2 worldPos)
     {
         Vector2 localPos = worldPos - (Vector2)transform.position;
@@ -446,6 +669,9 @@ public class FluidSolver2D : MonoBehaviour
         return localPos;
     }
 
+    /// <summary>
+    /// Belirli bir konumdaki yoğunluğu döndürür
+    /// </summary>
     public float GetDensityAtPosition(Vector2 worldPosition)
     {
         Vector2 gridPos = WorldToGrid(worldPosition);
@@ -455,6 +681,9 @@ public class FluidSolver2D : MonoBehaviour
         return 0f;
     }
 
+    /// <summary>
+    /// Belirli bir konumdaki hızı döndürür
+    /// </summary>
     public Vector2 GetVelocityAtPosition(Vector2 worldPosition)
     {
         Vector2 gridPos = WorldToGrid(worldPosition);
@@ -464,6 +693,9 @@ public class FluidSolver2D : MonoBehaviour
         return Vector2.zero;
     }
 
+    /// <summary>
+    /// Belirli bir konumdaki boya tipini döndürür
+    /// </summary>
     public int GetPaintTypeAtPosition(Vector2 worldPosition)
     {
         Vector2 gridPos = WorldToGrid(worldPosition);
@@ -473,52 +705,110 @@ public class FluidSolver2D : MonoBehaviour
         return 0;
     }
 
+    /// <summary>
+    /// Kitre oranını ayarlar
+    /// </summary>
     public void SetKitreRatio(float ratio)
     {
         kitreRatio = Mathf.Clamp(ratio, 0f, 0.02f);
         UpdateComputedParameters();
     }
 
-    public void SetWaterDepth(float depth)
-    {
-        waterDepth = Mathf.Clamp(depth, 0.005f, 0.02f);
-    }
-
+    /// <summary>
+    /// Öd oranını ayarlar
+    /// </summary>
     public void SetBileRatio(float ratio)
     {
         bileRatio = Mathf.Clamp(ratio, 0f, 0.005f);
+        UpdateComputedParameters();
     }
 
+    /// <summary>
+    /// Su derinliğini ayarlar
+    /// </summary>
+    public void SetWaterDepth(float depth)
+    {
+        waterDepth = Mathf.Clamp(depth, 0.005f, 0.02f);
+        UpdateComputedParameters();
+    }
+
+    /// <summary>
+    /// Sıcaklığı ayarlar
+    /// </summary>
     public void SetTemperature(float temp)
     {
         temperature = Mathf.Clamp(temp, 20f, 25f);
         UpdateComputedParameters();
     }
 
+    /// <summary>
+    /// Display texture'ını günceller
+    /// </summary>
     private void UpdateDisplayTexture()
     {
         for (int x = 0; x < N; x++)
         {
             for (int y = 0; y < N; y++)
             {
+                // Yoğunluğu normalize et
                 float d = Mathf.Clamp01(density[x, y] / paintDensity);
-                float intensity = d;
-                Color color = new Color(
-                    intensity * 0.8f + 0.2f,
-                    intensity * 0.3f + 0.2f,
-                    intensity * 0.5f + 0.4f
+                
+                // Boya tipine göre renk belirle
+                int type = Mathf.FloorToInt(paintType[x, y]);
+                Color baseColor = GetColorForPaintType(type);
+                
+                // Yoğunluğa göre transparency ayarla
+                Color finalColor = new Color(
+                    baseColor.r * d + (1 - baseColor.r) * (1 - d) * 0.5f,
+                    baseColor.g * d + (1 - baseColor.g) * (1 - d) * 0.5f,
+                    baseColor.b * d + (1 - baseColor.b) * (1 - d) * 0.5f,
+                    d
                 );
-                displayTexture.SetPixel(x, N - 1 - y, color);
+                
+                displayTexture.SetPixel(x, N - 1 - y, finalColor);
             }
         }
         displayTexture.Apply();
     }
 
+    /// <summary>
+    /// Boya tipine göre renk döndürür
+    /// </summary>
+    private Color GetColorForPaintType(int type)
+    {
+        // Önceden tanımlı renkler
+        Color[] colors = new Color[]
+        {
+            new Color(0.85f, 0.15f, 0.15f), // Kırmızı
+            new Color(0.15f, 0.35f, 0.85f), // Mavi
+            new Color(0.95f, 0.85f, 0.15f), // Sarı
+            new Color(0.15f, 0.65f, 0.35f), // Yeşil
+            new Color(0.10f, 0.10f, 0.10f), // Siyah
+            new Color(0.95f, 0.95f, 0.95f), // Beyaz
+            new Color(0.95f, 0.5f, 0.75f),  // Pembe
+            new Color(0.65f, 0.15f, 0.85f), // Mor
+            new Color(0.95f, 0.55f, 0.15f), // Turuncu
+            new Color(0.45f, 0.45f, 0.45f)  // Gri
+        };
+        
+        if (type >= 0 && type < colors.Length)
+            return colors[type];
+        
+        // Varsayılan renk
+        return Color.white;
+    }
+
+    /// <summary>
+    /// Display texture'ını döndürür
+    /// </summary>
     public Texture2D GetDisplayTexture()
     {
         return displayTexture;
     }
 
+    /// <summary>
+    /// Simülasyonu temizler
+    /// </summary>
     public void ClearSimulation()
     {
         System.Array.Clear(velocityX, 0, velocityX.Length);
@@ -529,7 +819,23 @@ public class FluidSolver2D : MonoBehaviour
         needsTextureUpdate = true;
     }
 
+    /// <summary>
+    /// Çözünürlüğü döndürür
+    /// </summary>
     public int GetResolution() { return N; }
+
+    /// <summary>
+    /// Hesaplanan viskoziteyi döndürür
+    /// </summary>
     public float GetComputedViscosity() { return computedViscosity; }
+
+    /// <summary>
+    /// Hesaplanan yüzey gerilimini döndürür
+    /// </summary>
     public float GetComputedSurfaceTension() { return computedSurfaceTension; }
+
+    /// <summary>
+    /// Hesaplanan diffüzyon oranını döndürür
+    /// </summary>
+    public float GetComputedDiffusionRate() { return computedDiffusionRate; }
 }
